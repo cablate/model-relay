@@ -161,6 +161,25 @@ test("a Claude answer's usage windows are written to the session's limits file",
   assert.strictEqual(fs.readFileSync(path.join(dir, 's3.limits'), 'utf8'), `5h\t4\t${reset}\n7d_oi\t29\t${reset}\n`, 'kept 5h, dropped the 7d whose reset passed')
 })
 
+test('per-turn effort updates stay on the native route only (#11)', async (t) => {
+  const env = await setup(t)
+  const text = { role: 'system', content: [{ type: 'text', text: 'Keep this' }], clear_at: 'next_user_message' }
+  const user = { role: 'user', content: 'Hi' }
+  const reply = { role: 'assistant', content: 'Hello' }
+  const last = { role: 'user', content: 'Continue' }
+  const output_config = { effort: 'high', format: { type: 'json' } }
+  const messages = [user, reply, { role: 'system', content: [], output_config: { effort: 'low' } }, { ...text, output_config: { effort: 'medium' } }, last]
+  for (const [model, route] of [['claude-opus-5-5', 'anthropic'], ['glm-5.3', 'provider']]) {
+    const { socket } = await connectTunnel(env.port, `${HOST}:443`)
+    const body = JSON.stringify({ model, output_config, messages })
+    const response = await viaTunnel(socket, env.ca, { p: '/v1/messages', headers: { 'content-type': 'application/json' }, body })
+    assert.strictEqual(response.status, 200)
+    const sent = JSON.parse(env.seen[route].at(-1).body)
+    assert.deepStrictEqual(sent.output_config, output_config)
+    assert.deepStrictEqual(sent.messages, route === 'anthropic' ? messages : [user, reply, text, last])
+  }
+})
+
 test('a model call for a custom provider is routed there with the provider token', async (t) => {
   const env = await setup(t)
   const { socket } = await connectTunnel(env.port, `${HOST}:443`)

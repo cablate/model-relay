@@ -614,11 +614,23 @@ function rewriteBody(bodyBuf, opts = {}) {
   if (!isObj(j)) return { body: bodyBuf, restoreToolSearch: false }
   if (noCache) stripCache(j)
   const changedTools = applyToolChanges(j)
+  // Some providers reject per-turn effort updates even when they accept request-level effort.
+  let changedEffort = false
+  if (Array.isArray(j.messages)) {
+    j.messages = j.messages.filter((m) => {
+      if (m?.role !== 'system' || !isObj(m.output_config) || !Object.hasOwn(m.output_config, 'effort')) return true
+      changedEffort = true
+      delete m.output_config.effort
+      if (Object.keys(m.output_config).length) return true
+      delete m.output_config
+      return !(m.content == null || m.content === '' || (Array.isArray(m.content) && !m.content.length))
+    })
+  }
   const search = adaptToolSearch(j)
   const restoreToolSearch = Boolean(search && search.aliased)
   const targetModel = model || (defaultModel && isClaudeModel(j.model) ? defaultModel : null)
   const strippedSame = !targetModel && typeof j.model === 'string' && wireModel(j.model) !== j.model ? wireModel(j.model) : null
-  if (!targetModel && !strippedSame && !search && !noCache && !changedTools && !effort) return { body: bodyBuf, restoreToolSearch }
+  if (!targetModel && !strippedSame && !search && !noCache && !changedTools && !changedEffort && !effort) return { body: bodyBuf, restoreToolSearch }
   if (targetModel) j.model = wireModel(targetModel)
   else if (strippedSame) j.model = strippedSame
   if (effort) j.output_config = isObj(j.output_config) ? { ...j.output_config, effort } : { effort }
