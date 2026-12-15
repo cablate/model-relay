@@ -465,6 +465,7 @@ test('SEC-03 & SEC-05: /__session validates non-echoingly, /__health exposes met
           baseUrl: `http://127.0.0.1:${providerPorts['prov-a']}`,
           token: 'KEY-A',
           model: 'a-primary[1m]',
+          tierModels: { ' Haiku ': ' quick-other ' },
           efforts: ['low', 'high'],
           models: [
             'a-primary[1m]',
@@ -554,6 +555,15 @@ test('SEC-03 & SEC-05: /__session validates non-echoingly, /__health exposes met
   const sentA = JSON.parse(env.seen.providers['prov-a'].at(-1).body)
   assert.strictEqual(sentA.model, 'a-neon')
   assert.deepStrictEqual(sentA.output_config, { format: { type: 'json' }, effort: 'xhigh' })
+
+  const tierCall = await call(env.port, {
+    method: 'POST', p: '/v1/messages',
+    headers: { 'content-type': 'application/json', 'x-claude-code-session-id': 's-multi' },
+    body: JSON.stringify({ model: 'quick-other', messages: [] }),
+  })
+  assert.strictEqual(tierCall.status, 200)
+  assert.strictEqual(JSON.parse(env.seen.providers['prov-a'].at(-1).body).model, 'quick-other')
+  assert.strictEqual(fs.readFileSync(path.join(env.dir, 'model-relay-status', 's-multi'), 'utf8'), 'pinned\ta-neon[1m]\txhigh\n')
 
   // Failover from prov-a to prov-b must NOT bleed prov-a's pinned model ('a-neon') or effort ('xhigh') onto prov-b
   failA = true

@@ -167,6 +167,11 @@ function parseProvider(name, raw, env = process.env, baseRetry = parseRetryCfg(u
     token,
     model,
     models,
+    tierModelIds: Object.entries(isObj(raw.tierModels) ? raw.tierModels : {})
+      .filter(([tier]) => ['haiku', 'sonnet', 'opus', 'fable'].includes(tier.trim().toLowerCase()))
+      .map(([, id]) => id)
+      .filter((id) => typeof id === 'string' && id.trim() && id.trim().toLowerCase() !== 'inherit')
+      .map((id) => wireModel(id.trim()).toLowerCase()),
     efforts,
     stripCacheControl,
     authHeader,
@@ -458,7 +463,10 @@ function decide(state, cfg, model, sid, now) {
   if (byModel) return routeLabel(byModel, false)
 
   const stickyProvider = getSessionProvider(state, cfg, sid)
-  if (stickyProvider !== 'claude') return routeLabel(stickyProvider, true)
+  if (stickyProvider !== 'claude') {
+    const tierMatch = cfg.providers[stickyProvider].tierModelIds?.includes(wireModel(model).toLowerCase())
+    return routeLabel(stickyProvider, !tierMatch)
+  }
 
   if (!cfg.failoverEnabled || !state.failoverSince || !cfg.failoverProvider) return 'claude'
   return now >= state.nextClaudeTry ? 'claude-trial' : routeLabel(cfg.failoverProvider, true)
